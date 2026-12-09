@@ -28,7 +28,7 @@ public class Pass implements State {
   @Override
   public State applyInput(InputEvent event) {
     switch (event) {
-      case R2_RELEASED:
+      case RT_RELEASED:
         return deploySubsystem.getGoal() == DeployGoal.DEPLOY ? new Intake() : new Neutral();
       default:
         return this;

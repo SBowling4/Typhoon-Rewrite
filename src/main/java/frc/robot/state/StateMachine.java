@@ -1,6 +1,7 @@
 package frc.robot.state;
 
 import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import frc.robot.RobotContainer;
@@ -11,6 +12,7 @@ import frc.robot.subsystems.shooter.ShotCalculator;
 import frc.robot.subsystems.shooter.ShotCalculator.ShotParameters;
 import frc.robot.util.field.Region;
 import java.util.Optional;
+import org.littletonrobotics.junction.Logger;
 
 public class StateMachine {
 
@@ -22,7 +24,14 @@ public class StateMachine {
 
   private OverrideState currentOverride = null;
 
+  // For logging
+  private InputEvent lastEvent = null;
+  private double stateEnteredTime = 0.0;
+
   public void applyInput(InputEvent event) {
+    lastEvent = event;
+    Logger.recordOutput("StateMachine/Event", event); // logged on the cycle it happens
+
     OverrideState incoming = OverrideState.overrideInputs.get(event);
     if (incoming != null && incoming != currentOverride) {
       if (currentOverride != null) {
@@ -40,7 +49,7 @@ public class StateMachine {
     }
 
     // The underlying state sees every event, even while an override is active, so that
-    // releases (e.g. R2_RELEASED during a reverse) are never lost. While an override is
+    // releases (e.g. RT_RELEASED during a reverse) are never lost. While an override is
     // active, setState() defers the new state's enter() until the override ends.
     State nextState = currentState.applyInput(event);
     if (nextState != currentState) {
@@ -62,6 +71,7 @@ public class StateMachine {
     }
 
     currentState = state;
+    stateEnteredTime = Timer.getTimestamp();
 
     // An active override owns the mechanisms; the new state's goals are applied when it ends.
     if (currentOverride == null) {
@@ -71,6 +81,21 @@ public class StateMachine {
 
   public Command setStateCommand(State state) {
     return Commands.runOnce(() -> setState(state));
+  }
+
+  /** Logs the current state, any active override, and the last input. Call once per loop. */
+  public void log() {
+    Logger.recordOutput(
+        "StateMachine/State",
+        currentState == null ? "None" : currentState.getClass().getSimpleName());
+    Logger.recordOutput(
+        "StateMachine/Override",
+        currentOverride == null ? "None" : currentOverride.getClass().getSimpleName());
+    Logger.recordOutput("StateMachine/Override Active", currentOverride != null);
+    Logger.recordOutput("StateMachine/Time In State", Timer.getTimestamp() - stateEnteredTime);
+    Logger.recordOutput("StateMachine/Flywheel Spun Up", flywheelSpunUp);
+    Logger.recordOutput(
+        "StateMachine/Last Event Name", lastEvent == null ? "None" : lastEvent.name());
   }
 
   public boolean shooterReady() {

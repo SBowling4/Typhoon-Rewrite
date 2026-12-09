@@ -5,7 +5,7 @@ import frc.robot.state.State;
 import frc.robot.subsystems.indexer.kicker.KickerConstants.KickerGoal;
 import frc.robot.subsystems.indexer.spindexer.SpindexerConstants.SpindexerGoal;
 
-/** Manual reverse: runs while the driver holds Cross. */
+/** Manual reverse: runs while the driver holds A. */
 public class ReverseIntake implements OverrideState {
   @Override
   public void enter() {
@@ -16,7 +16,7 @@ public class ReverseIntake implements OverrideState {
   @Override
   public State applyInput(InputEvent event) {
     switch (event) {
-      case CROSS_RELEASED:
+      case A_RELEASED:
         return null;
       default:
         return this;
