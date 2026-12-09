@@ -8,7 +8,7 @@ public interface OverrideState extends State {
   Map<InputEvent, OverrideState> overrideInputs =
       Map.of(
           InputEvent.CROSS_PRESSED, new ReverseIntake(),
-          InputEvent.JAM_DETECTED, new ReverseIntake());
+          InputEvent.JAM_DETECTED, new Unjam());
 
   @Override
   default void exit() {}

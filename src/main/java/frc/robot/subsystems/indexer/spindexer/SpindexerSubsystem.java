@@ -108,6 +108,12 @@ public class SpindexerSubsystem extends SubsystemBase {
     log();
     updateUnjam();
 
+    // Any time we leave SHOOTING (e.g. an unjam reverse), the next shot gets a fresh spin-up
+    // grace period so the re-acceleration current isn't mistaken for another jam.
+    if (goal != SpindexerGoal.SHOOTING) {
+      wasShooting = false;
+    }
+
     switch (goal) {
       case SHOOTING:
         if (StateMachine.getInstance().shooterReady()) {

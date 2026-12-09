@@ -25,21 +25,28 @@ public class StateMachine {
   public void applyInput(InputEvent event) {
     OverrideState incoming = OverrideState.overrideInputs.get(event);
     if (incoming != null && incoming != currentOverride) {
+      if (currentOverride != null) {
+        currentOverride.exit();
+      }
       currentOverride = incoming;
       currentOverride.enter();
     }
 
-    if (currentOverride != null) {
-      if (currentOverride.applyInput(event) != null) {
-        return;
-      }
+    boolean overrideEnded = false;
+    if (currentOverride != null && currentOverride.applyInput(event) == null) {
+      currentOverride.exit();
       currentOverride = null;
-      currentState.enter(); // restore the underlying state's goals
+      overrideEnded = true;
     }
 
+    // The underlying state sees every event, even while an override is active, so that
+    // releases (e.g. R2_RELEASED during a reverse) are never lost. While an override is
+    // active, setState() defers the new state's enter() until the override ends.
     State nextState = currentState.applyInput(event);
     if (nextState != currentState) {
       setState(nextState);
+    } else if (overrideEnded) {
+      currentState.enter(); // restore the underlying state's goals
     }
   }
 
@@ -55,7 +62,11 @@ public class StateMachine {
     }
 
     currentState = state;
-    currentState.enter();
+
+    // An active override owns the mechanisms; the new state's goals are applied when it ends.
+    if (currentOverride == null) {
+      currentState.enter();
+    }
   }
 
   public Command setStateCommand(State state) {
