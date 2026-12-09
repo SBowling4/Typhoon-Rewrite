@@ -1,15 +1,16 @@
 package frc.robot.state;
 
+/** Inputs to the state machine: Xbox controller button events plus synthetic events. */
 public enum InputEvent {
   // Face buttons
-  CROSS_PRESSED,
-  CROSS_RELEASED,
-  CIRCLE_PRESSED,
-  CIRCLE_RELEASED,
-  SQUARE_PRESSED,
-  SQUARE_RELEASED,
-  TRIANGLE_PRESSED,
-  TRIANGLE_RELEASED,
+  A_PRESSED,
+  A_RELEASED,
+  B_PRESSED,
+  B_RELEASED,
+  X_PRESSED,
+  X_RELEASED,
+  Y_PRESSED,
+  Y_RELEASED,
 
   // D-pad
   POV_UP_PRESSED,
@@ -22,32 +23,28 @@ public enum InputEvent {
   POV_LEFT_RELEASED,
 
   // Bumpers
-  L1_PRESSED,
-  L1_RELEASED,
-  R1_PRESSED,
-  R1_RELEASED,
+  LB_PRESSED,
+  LB_RELEASED,
+  RB_PRESSED,
+  RB_RELEASED,
 
   // Triggers (digital threshold events)
-  L2_PRESSED,
-  L2_RELEASED,
-  R2_PRESSED,
-  R2_RELEASED,
+  LT_PRESSED,
+  LT_RELEASED,
+  RT_PRESSED,
+  RT_RELEASED,
 
   // Stick buttons
-  L3_PRESSED,
-  L3_RELEASED,
-  R3_PRESSED,
-  R3_RELEASED,
+  LEFT_STICK_PRESSED,
+  LEFT_STICK_RELEASED,
+  RIGHT_STICK_PRESSED,
+  RIGHT_STICK_RELEASED,
 
-  // Center / system buttons
-  CREATE_PRESSED,
-  CREATE_RELEASED,
-  OPTIONS_PRESSED,
-  OPTIONS_RELEASED,
-  PS_PRESSED,
-  PS_RELEASED,
-  TOUCHPAD_PRESSED,
-  TOUCHPAD_RELEASED,
+  // Center buttons
+  BACK_PRESSED,
+  BACK_RELEASED,
+  START_PRESSED,
+  START_RELEASED,
 
   // Stick directions (optional, treated as digital threshold events)
   LEFT_STICK_UP_PRESSED,
@@ -68,7 +65,7 @@ public enum InputEvent {
   RIGHT_STICK_RIGHT_PRESSED,
   RIGHT_STICK_RIGHT_RELEASED,
 
-  // Synthetic events fired by Unjammer (not from the controller)
+  // Synthetic events fired by the kicker/spindexer jam detection (not from the controller)
   JAM_DETECTED,
   UNJAM_FINISHED
 }

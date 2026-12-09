@@ -29,13 +29,9 @@ public class Mechanism3d {
   private HoodSubsystem hoodSubsystem = RobotContainer.getHoodSubsystem();
 
   public void log() {
-    boolean sim = Robot.isSimulation();
-
-    Rotation2d hoodAngle = sim ? hoodSubsystem.getSimPos() : hoodSubsystem.getMotorPosition();
-    Rotation2d intakeAngle =
-        sim
-            ? deploySubsystem.getTargetPosition().times(-1)
-            : deploySubsystem.getPosition().times(-1);
+    // Measured positions: real sensors on the robot, physics sims in SIM, the log in REPLAY
+    Rotation2d hoodAngle = hoodSubsystem.getMotorPosition();
+    Rotation2d intakeAngle = deploySubsystem.getPosition().times(-1);
     Rotation2d turretAngle = turretSubsystem.getFieldAngle();
 
     Pose3d turretPose =

@@ -30,9 +30,9 @@ public class Intake implements State {
   @Override
   public State applyInput(InputEvent event) {
     switch (event) {
-      case R2_PRESSED:
+      case RT_PRESSED:
         return StateMachine.scoreOrPass();
-      case L1_PRESSED:
+      case LB_PRESSED:
         return new Neutral();
       default:
         return this;

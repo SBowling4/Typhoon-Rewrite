@@ -107,21 +107,4 @@ public class HoodSubsystem extends SubsystemBase {
 
     Logger.recordOutput("Hood/Target Position", targetPosition);
   }
-
-  private Rotation2d simPos = Rotation2d.kZero;
-
-  public void setSimPosition(Rotation2d pos) {
-    this.simPos = pos;
-  }
-
-  public Rotation2d getSimPos() {
-    return this.simPos;
-  }
-
-  @Override
-  public void simulationPeriodic() {
-    ShotParameters params = ShotCalculator.getInstance().calculateParameters();
-
-    setSimPosition(params.hoodAngle());
-  }
 }

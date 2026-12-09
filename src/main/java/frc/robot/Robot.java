@@ -90,6 +90,8 @@ public class Robot extends LoggedRobot {
 
     CommandScheduler.getInstance().run();
 
+    StateMachine.getInstance().log();
+
     Mechanism3d.getInstance().log();
     HubStateUtil.log();
 
