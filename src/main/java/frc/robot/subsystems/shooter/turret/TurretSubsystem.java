@@ -2,89 +2,43 @@ package frc.robot.subsystems.shooter.turret;
 
 import static edu.wpi.first.units.Units.Degrees;
 import static edu.wpi.first.units.Units.Rotations;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
-import static edu.wpi.first.units.Units.Volts;
 
-import com.ctre.phoenix6.configs.Slot0Configs;
-import com.ctre.phoenix6.configs.TalonFXConfiguration;
-import com.ctre.phoenix6.controls.DutyCycleOut;
-import com.ctre.phoenix6.controls.MotionMagicVoltage;
-import com.ctre.phoenix6.hardware.TalonFX;
-import com.ctre.phoenix6.signals.InvertedValue;
-import com.ctre.phoenix6.signals.NeutralModeValue;
-import com.ctre.phoenix6.signals.StaticFeedforwardSignValue;
-import dev.doglog.DogLog;
 import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.wpilibj.DutyCycleEncoder;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.RobotContainer;
 import frc.robot.subsystems.shooter.ShotCalculator;
 import frc.robot.util.TunablePIDF;
 import frc.robot.util.TunablePIDF.TunablePIDFGains;
+import org.littletonrobotics.junction.Logger;
 
 public class TurretSubsystem extends SubsystemBase {
+  private final TurretIO io;
+  private final TurretIOInputsAutoLogged inputs = new TurretIOInputsAutoLogged();
 
-  // Hardware
-  private final TalonFX turretMotor;
-  private final DutyCycleEncoder turretEncoder;
+  private final Alert motorDisconnectedAlert =
+      new Alert("Turret motor disconnected!", AlertType.kError);
+  private final Alert encoderDisconnectedAlert =
+      new Alert("Turret absolute encoder disconnected!", AlertType.kError);
 
-  // Control requests
-  private final MotionMagicVoltage motionMagicRequest = new MotionMagicVoltage(0).withSlot(0);
-
-  // Encoder unwrapping state
+  // Encoder unwrapping state. Computed from the logged raw encoder reading, so it replays.
+  private boolean encoderInitialized = false;
   private double lastEncoderRaw = 0;
   private double unwrappedEncoder = 0;
-
-  // Cached positions (cleared each loop via clearCache())
-  private Rotation2d motorPosition;
-  private Rotation2d encoderPosition;
 
   // Current clamped target in motor frame
   private Rotation2d motorTarget;
 
   private final TunablePIDF tunablePIDF;
 
-  // private final DoubleSubscriber positionTarget = DogLog.tunable("Turret/Position", 0.0);
-
-  public TurretSubsystem() {
-    turretMotor = new TalonFX(TurretConstants.TURRET_MOTOR_ID);
-
-    TalonFXConfiguration config = new TalonFXConfiguration();
-
-    config.Feedback.SensorToMechanismRatio = TurretConstants.GEAR_RATIO;
-
-    config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
-    config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = TurretConstants.MAX_ANGLE.in(Rotations);
-    config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-    config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = TurretConstants.MIN_ANGLE.in(Rotations);
-
-    config.CurrentLimits.StatorCurrentLimitEnable = true;
-    config.CurrentLimits.StatorCurrentLimit = 120;
-    config.CurrentLimits.SupplyCurrentLimitEnable = true;
-    config.CurrentLimits.SupplyCurrentLimit = 40;
-
-    config.MotorOutput.NeutralMode = NeutralModeValue.Brake;
-    config.MotorOutput.Inverted = InvertedValue.CounterClockwise_Positive;
-
-    config.Slot0.kP = TurretConstants.kP;
-    config.Slot0.kD = TurretConstants.kD;
-    config.Slot0.kS = TurretConstants.kS;
-    config.Slot0.kV = TurretConstants.kV;
-    config.Slot0.StaticFeedforwardSign = StaticFeedforwardSignValue.UseClosedLoopSign;
-
-    config.MotionMagic.MotionMagicCruiseVelocity = TurretConstants.MOTION_MAGIC_CRUISE_VELOCITY;
-    config.MotionMagic.MotionMagicAcceleration = TurretConstants.MOTION_MAGIC_ACCELERATION;
-    config.MotionMagic.MotionMagicJerk = TurretConstants.MOTION_MAGIC_JERK;
-
-    turretMotor.getConfigurator().apply(config);
-
-    turretEncoder = new DutyCycleEncoder(TurretConstants.TURRET_ENCODER_ID);
-    lastEncoderRaw = turretEncoder.get();
-    unwrappedEncoder = lastEncoderRaw;
-    seedMotorFromAbsolute();
+  public TurretSubsystem(TurretIO io) {
+    this.io = io;
 
     tunablePIDF = new TunablePIDF("Turret");
 
@@ -112,10 +66,7 @@ public class TurretSubsystem extends SubsystemBase {
 
     motorTarget = Rotation2d.fromRotations(rotations);
 
-    turretMotor.setControl(
-        motionMagicRequest
-            .withPosition(rotations)
-            .withFeedForward(velocityFFRotPerSec * TurretConstants.kV));
+    io.setPosition(rotations, velocityFFRotPerSec * TurretConstants.kV);
   }
 
   public void setFieldRelativeAngle() {
@@ -137,11 +88,11 @@ public class TurretSubsystem extends SubsystemBase {
   }
 
   public void set(double dutyCycle) {
-    turretMotor.setControl(new DutyCycleOut(dutyCycle));
+    io.setDutyCycle(dutyCycle);
   }
 
   public void stop() {
-    turretMotor.stopMotor();
+    io.stop();
   }
 
   public Command setFieldRelativeAngleCommand() {
@@ -153,11 +104,7 @@ public class TurretSubsystem extends SubsystemBase {
   }
 
   public Rotation2d getMotorAngle() {
-    if (motorPosition != null) {
-      return motorPosition;
-    }
-    motorPosition = Rotation2d.fromRotations(turretMotor.getPosition().getValueAsDouble());
-    return motorPosition;
+    return Rotation2d.fromRotations(inputs.motorPositionRot);
   }
 
   public Rotation2d getRobotRelativeAngle() {
@@ -169,12 +116,8 @@ public class TurretSubsystem extends SubsystemBase {
   }
 
   public Rotation2d getEncoderPosition() {
-    if (encoderPosition != null) {
-      return encoderPosition;
-    }
     double turretRot = -(unwrappedEncoder - TurretConstants.ENCODER_OFFSET);
-    encoderPosition = Rotation2d.fromRotations(turretRot);
-    return encoderPosition;
+    return Rotation2d.fromRotations(turretRot);
   }
 
   public boolean atTargetAngle() {
@@ -183,11 +126,21 @@ public class TurretSubsystem extends SubsystemBase {
   }
 
   public void seedMotorFromAbsolute() {
-    turretMotor.setPosition(getEncoderPosition().getRotations());
+    io.setMotorPosition(getEncoderPosition().getRotations());
   }
 
   private void updateEncoderUnwrap() {
-    double raw = turretEncoder.get();
+    double raw = inputs.encoderRawRot;
+
+    // First reading: start unwrapping from here and seed the motor from the absolute encoder
+    if (!encoderInitialized) {
+      lastEncoderRaw = raw;
+      unwrappedEncoder = raw;
+      encoderInitialized = true;
+      seedMotorFromAbsolute();
+      return;
+    }
+
     double delta = raw - lastEncoderRaw;
 
     if (delta > 0.5) delta -= 1.0;
@@ -205,41 +158,38 @@ public class TurretSubsystem extends SubsystemBase {
     TunablePIDFGains gains = tunablePIDF.getGains();
     if (!gains.hasChanged()) return;
 
-    Slot0Configs cfg = new Slot0Configs();
-    cfg.kP = gains.kP();
-    cfg.kD = gains.kD();
-    cfg.kS = gains.kS();
-    cfg.kV = gains.kV();
-    cfg.StaticFeedforwardSign = StaticFeedforwardSignValue.UseClosedLoopSign;
-
-    turretMotor.getConfigurator().apply(cfg);
+    io.setGains(gains.kP(), gains.kD(), gains.kS(), gains.kV());
   }
 
   public void log() {
-    DogLog.log("Turret/Motor Angle (motor frame)", getMotorAngle().getDegrees(), Degrees);
-    DogLog.log("Turret/Motor Angle (robot frame)", getRobotRelativeAngle().getDegrees(), Degrees);
-    DogLog.log("Turret/Motor Angle (field frame)", getFieldAngle().getDegrees(), Degrees);
-    DogLog.log("Turret/Encoder Position", getEncoderPosition().getDegrees(), Degrees);
-    DogLog.log("Turret/Raw Encoder", turretEncoder.get(), Rotations);
-    DogLog.log("Turret/Volts", turretMotor.getMotorVoltage().getValueAsDouble(), Volts);
-    DogLog.log("Turret/Velocity", turretMotor.getVelocity().getValueAsDouble(), RotationsPerSecond);
-    DogLog.log("Turret/At Setpoint", atTargetAngle());
+    Logger.recordOutput("Turret/Motor Angle (motor frame)", getMotorAngle().getDegrees(), Degrees);
+    Logger.recordOutput(
+        "Turret/Motor Angle (robot frame)", getRobotRelativeAngle().getDegrees(), Degrees);
+    Logger.recordOutput("Turret/Motor Angle (field frame)", getFieldAngle().getDegrees(), Degrees);
+    Logger.recordOutput("Turret/Encoder Position", getEncoderPosition().getDegrees(), Degrees);
+    Logger.recordOutput(
+        "Turret/Target (motor frame)",
+        motorTarget == null ? 0.0 : motorTarget.getDegrees(),
+        Degrees);
+    Logger.recordOutput("Turret/At Setpoint", atTargetAngle());
   }
 
   @Override
   public void periodic() {
+    io.updateInputs(inputs);
+    Logger.processInputs("Turret", inputs);
+
+    boolean real = Constants.currentMode == Mode.REAL;
+    motorDisconnectedAlert.set(real && !inputs.motorConnected);
+    encoderDisconnectedAlert.set(real && !inputs.encoderConnected);
+
     updateEncoderUnwrap();
     log();
     // updateGains();
 
-    if (Math.abs(turretMotor.getPosition().getValueAsDouble() - getEncoderPosition().getRotations())
+    if (Math.abs(inputs.motorPositionRot - getEncoderPosition().getRotations())
         > Degrees.of(2.5).in(Rotations)) {
       seedMotorFromAbsolute();
     }
-  }
-
-  public void clearCache() {
-    motorPosition = null;
-    encoderPosition = null;
   }
 }

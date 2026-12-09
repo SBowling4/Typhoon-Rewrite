@@ -1,14 +1,8 @@
 package frc.robot.subsystems.shooter.hood;
 
-import static edu.wpi.first.units.Units.Degrees;
-import static edu.wpi.first.units.Units.Rotations;
-import static edu.wpi.first.units.Units.Volts;
-
-import com.ctre.phoenix6.configs.TalonFXConfiguration;
-import com.ctre.phoenix6.controls.PositionVoltage;
-import com.ctre.phoenix6.hardware.TalonFX;
-import dev.doglog.DogLog;
 import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
@@ -16,40 +10,30 @@ import edu.wpi.first.wpilibj2.command.InstantCommand;
 import edu.wpi.first.wpilibj2.command.SequentialCommandGroup;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import edu.wpi.first.wpilibj2.command.WaitUntilCommand;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.subsystems.shooter.ShotCalculator;
 import frc.robot.subsystems.shooter.ShotCalculator.ShotParameters;
 import frc.robot.subsystems.shooter.hood.HoodConstants.HoodGoal;
+import org.littletonrobotics.junction.Logger;
 
 public class HoodSubsystem extends SubsystemBase {
-  private final TalonFX hoodMotor;
+  private final HoodIO io;
+  private final HoodIOInputsAutoLogged inputs = new HoodIOInputsAutoLogged();
 
-  private Rotation2d position;
+  private final Alert disconnectedAlert = new Alert("Hood motor disconnected!", AlertType.kError);
 
   private HoodGoal goal = HoodGoal.NEUTRAL;
 
-  public HoodSubsystem() {
-    hoodMotor = new TalonFX(HoodConstants.HOOD_MOTOR_ID);
+  private Rotation2d targetPosition = Rotation2d.kZero;
 
-    TalonFXConfiguration cfg = new TalonFXConfiguration();
-
-    cfg.CurrentLimits.StatorCurrentLimitEnable = true;
-    cfg.CurrentLimits.StatorCurrentLimit = 120;
-    cfg.CurrentLimits.SupplyCurrentLimitEnable = true;
-    cfg.CurrentLimits.SupplyCurrentLimit = 40;
-
-    cfg.Feedback.SensorToMechanismRatio = HoodConstants.GEAR_RATIO_MOTOR;
-
-    cfg.Slot0.kP = HoodConstants.kP;
-
-    cfg.Slot0.kS = HoodConstants.kS;
-
-    hoodMotor.getConfigurator().apply(cfg);
-
-    hoodMotor.setPosition(Rotations.of(0));
+  public HoodSubsystem(HoodIO io) {
+    this.io = io;
   }
 
   public void setPosition(Rotation2d position) {
-    hoodMotor.setControl(new PositionVoltage(position.getRotations()));
+    targetPosition = position;
+    io.setPosition(position.getRotations());
   }
 
   public Command setPositionCommand(Rotation2d position) {
@@ -57,30 +41,19 @@ public class HoodSubsystem extends SubsystemBase {
   }
 
   public Rotation2d getMotorPosition() {
-    if (position != null) {
-      return position;
-    }
-
-    position = Rotation2d.fromRotations(hoodMotor.getPosition().getValueAsDouble());
-    return position;
+    return Rotation2d.fromRotations(inputs.positionRot);
   }
 
   public Command applyVoltageCommand(double volts) {
-    return Commands.run(() -> hoodMotor.setVoltage(volts), this).finallyDo(() -> stop());
+    return Commands.run(() -> io.setVoltage(volts), this).finallyDo(() -> stop());
   }
 
   public void setGoal(HoodGoal goal) {
     this.goal = goal;
   }
 
-  public void log() {
-    DogLog.log("Hood/Goal", goal);
-    DogLog.log("Hood/Position", getMotorPosition().getDegrees(), Degrees);
-    DogLog.log("Hood/Volts", hoodMotor.getMotorVoltage().getValueAsDouble(), Volts);
-  }
-
   public void stop() {
-    hoodMotor.stopMotor();
+    io.stop();
   }
 
   private double startTime = 0;
@@ -99,34 +72,30 @@ public class HoodSubsystem extends SubsystemBase {
                 new WaitUntilCommand(() -> ((Timer.getFPGATimestamp() - startTime) > 1.0))),
         new InstantCommand(
             () -> {
-              hoodMotor.setPosition(Rotations.of(0));
+              io.resetPosition(0.0);
               zeroing = false;
             }));
   }
 
   @Override
   public void periodic() {
-    log();
+    io.updateInputs(inputs);
+    Logger.processInputs("Hood", inputs);
+    disconnectedAlert.set(Constants.currentMode == Mode.REAL && !inputs.connected);
+
+    Logger.recordOutput("Hood/Goal", goal);
+    Logger.recordOutput("Hood/Zeroing", zeroing);
 
     if (zeroing) return;
 
     switch (goal) {
       case PASSING:
-        ShotParameters passingParams = ShotCalculator.getInstance().calculateParameters();
-
-        if (!passingParams.isValid()) {
-          idle();
-        } else {
-          setPosition(passingParams.hoodAngle());
-        }
-        break;
       case SCORING:
-        ShotParameters scoringParams = ShotCalculator.getInstance().calculateParameters();
+        ShotParameters params = ShotCalculator.getInstance().calculateParameters();
 
-        if (!scoringParams.isValid()) {
-          idle();
-        } else {
-          setPosition(scoringParams.hoodAngle());
+        // When the shot is invalid the hood holds its last setpoint
+        if (params.isValid()) {
+          setPosition(params.hoodAngle());
         }
         break;
       case NEUTRAL:
@@ -135,10 +104,8 @@ public class HoodSubsystem extends SubsystemBase {
       default:
         break;
     }
-  }
 
-  public void clearCache() {
-    position = null;
+    Logger.recordOutput("Hood/Target Position", targetPosition);
   }
 
   private Rotation2d simPos = Rotation2d.kZero;

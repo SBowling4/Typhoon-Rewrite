@@ -1,25 +1,29 @@
 package frc.robot.subsystems.indexer.spindexer;
 
-import com.revrobotics.PersistMode;
-import com.revrobotics.ResetMode;
-import com.revrobotics.spark.SparkLowLevel.MotorType;
-import com.revrobotics.spark.SparkMax;
-import com.revrobotics.spark.config.ClosedLoopConfig;
-import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
-import com.revrobotics.spark.config.SparkMaxConfig;
-import dev.doglog.DogLog;
 import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.math.filter.Debouncer.DebounceType;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.state.InputEvent;
 import frc.robot.state.StateMachine;
 import frc.robot.subsystems.indexer.spindexer.SpindexerConstants.SpindexerGoal;
+import org.littletonrobotics.junction.Logger;
 
 public class SpindexerSubsystem extends SubsystemBase {
-  private final SparkMax spinMotor;
+  private static final double JAM_CURRENT_AMPS = 38.0;
+
+  private final SpindexerIO io;
+  private final SpindexerIOInputsAutoLogged inputs = new SpindexerIOInputsAutoLogged();
+
+  private final Alert disconnectedAlert =
+      new Alert("Spindexer motor disconnected!", AlertType.kError);
+
   private SpindexerGoal goal = SpindexerGoal.STOP;
 
   private static final double JAM_DEBOUNCE_SECONDS = 0.1;
@@ -35,23 +39,8 @@ public class SpindexerSubsystem extends SubsystemBase {
 
   private boolean wasShooting = false;
 
-  public SpindexerSubsystem() {
-    spinMotor = new SparkMax(SpindexerConstants.SPIN_MOTOR, MotorType.kBrushless);
-
-    SparkMaxConfig spinMotorConfig = new SparkMaxConfig();
-    spinMotorConfig.idleMode(IdleMode.kCoast);
-    spinMotorConfig.smartCurrentLimit(40);
-    spinMotorConfig.inverted(true);
-
-    ClosedLoopConfig clCfg = new ClosedLoopConfig();
-    clCfg.p(SpindexerConstants.kP).feedForward.kV(SpindexerConstants.kV).kS(SpindexerConstants.kS);
-
-    spinMotorConfig.apply(clCfg);
-
-    spinMotor.configure(
-        spinMotorConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-
-    goal = SpindexerGoal.STOP;
+  public SpindexerSubsystem(SpindexerIO io) {
+    this.io = io;
   }
 
   public void setGoal(SpindexerGoal goal) {
@@ -67,7 +56,7 @@ public class SpindexerSubsystem extends SubsystemBase {
     if (goal == SpindexerGoal.STOP || goal == SpindexerGoal.OUT) return false;
     if (!StateMachine.getInstance().shooterReady()) return false;
 
-    return spinMotor.getOutputCurrent() > 38.0;
+    return inputs.currentAmps > JAM_CURRENT_AMPS;
   }
 
   /** Fires JAM_DETECTED / UNJAM_FINISHED into the state machine. Call once per loop. */
@@ -89,22 +78,24 @@ public class SpindexerSubsystem extends SubsystemBase {
       StateMachine.getInstance().applyInput(InputEvent.JAM_DETECTED);
     }
 
-    DogLog.log("Spindexer/Unjam Active", unjamming);
+    Logger.recordOutput("Spindexer/Unjam Active", unjamming);
   }
 
   public void stop() {
-    spinMotor.stopMotor();
+    io.stop();
   }
 
   public void log() {
-    DogLog.log("Spindexer/Goal", goal);
-    DogLog.log("Spindexer/Is Jammed", isJammed());
-    DogLog.log("Spindexer/Current", spinMotor.getOutputCurrent());
-    DogLog.log("Spindexer/Velocity", spinMotor.getEncoder().getVelocity());
+    Logger.recordOutput("Spindexer/Goal", goal);
+    Logger.recordOutput("Spindexer/Is Jammed", isJammed());
   }
 
   @Override
   public void periodic() {
+    io.updateInputs(inputs);
+    Logger.processInputs("Spindexer", inputs);
+    disconnectedAlert.set(Constants.currentMode == Mode.REAL && !inputs.connected);
+
     log();
     updateUnjam();
 
@@ -121,18 +112,18 @@ public class SpindexerSubsystem extends SubsystemBase {
             startSpinUpTime = Timer.getFPGATimestamp();
             wasShooting = true;
           }
-          spinMotor.set(goal.getPower());
+          io.setDutyCycle(goal.getPower());
         } else {
-          stop();
+          io.stop();
           wasShooting = false;
         }
         break;
 
       case STOP:
-        spinMotor.stopMotor();
+        io.stop();
         break;
       default:
-        spinMotor.set(goal.getPower());
+        io.setDutyCycle(goal.getPower());
         break;
     }
   }

@@ -10,7 +10,6 @@ import com.ctre.phoenix6.swerve.SwerveRequest;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
-import dev.doglog.DogLog;
 import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
@@ -35,6 +34,7 @@ import frc.robot.util.field.FieldConstants;
 import frc.robot.util.field.Region;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.littletonrobotics.junction.Logger;
 
 /**
  * Class that extends the Phoenix 6 SwerveDrivetrain class and implements Subsystem so it can easily
@@ -86,7 +86,7 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
               null, // Use default ramp rate (1 V/s)
               Volts.of(7), // Use dynamic voltage of 7 V
               null, // Use default timeout (10 s)
-              state -> DogLog.log("SysIdSteer_State", state.toString())),
+              state -> Logger.recordOutput("SysIdSteer_State", state.toString())),
           new SysIdRoutine.Mechanism(
               volts -> setControl(m_steerCharacterization.withVolts(volts)), null, this));
 
@@ -104,13 +104,13 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
               Volts.of(Math.PI),
               null, // Use default timeout (10 s)
               // Log state with SignalLogger class
-              state -> DogLog.log("SysIdRotation_State", state.toString())),
+              state -> Logger.recordOutput("SysIdRotation_State", state.toString())),
           new SysIdRoutine.Mechanism(
               output -> {
                 /* output is actually radians per second, but SysId only supports "volts" */
                 setControl(m_rotationCharacterization.withRotationalRate(output.in(Volts)));
                 /* also log the requested output for SysId */
-                DogLog.log("Rotational_Rate", output.in(Volts), Volts);
+                Logger.recordOutput("Rotational_Rate", output.in(Volts), Volts);
               },
               null,
               this));
@@ -120,12 +120,12 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
   /* The SysId routine to test */
   private SysIdRoutine m_sysIdRoutineToApply = m_sysIdRoutineTranslation;
 
-  // private final DoubleSubscriber xkP = DogLog.tunable("Drive/PP/xkP", 0.0);
-  // private final DoubleSubscriber xkI = DogLog.tunable("Drive/PP/xkI", 0.0);
-  // private final DoubleSubscriber xkD = DogLog.tunable("Drive/PP/xkD", 0.0);
-  // private final DoubleSubscriber hkP = DogLog.tunable("Drive/PP/hkP", 0.0);
-  // private final DoubleSubscriber hkI = DogLog.tunable("Drive/PP/hkI", 0.0);
-  // private final DoubleSubscriber hkD = DogLog.tunable("Drive/PP/hkD", 0.0);
+  // private final LoggedNetworkNumber xkP = new LoggedNetworkNumber("Drive/PP/xkP", 0.0);
+  // private final LoggedNetworkNumber xkI = new LoggedNetworkNumber("Drive/PP/xkI", 0.0);
+  // private final LoggedNetworkNumber xkD = new LoggedNetworkNumber("Drive/PP/xkD", 0.0);
+  // private final LoggedNetworkNumber hkP = new LoggedNetworkNumber("Drive/PP/hkP", 0.0);
+  // private final LoggedNetworkNumber hkI = new LoggedNetworkNumber("Drive/PP/hkI", 0.0);
+  // private final LoggedNetworkNumber hkD = new LoggedNetworkNumber("Drive/PP/hkD", 0.0);
 
   // private double lastXkP;
   // private double lastXkI;
@@ -293,24 +293,25 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Su
 
     SwerveDriveState state = getState();
 
-    DogLog.log("Drive/DriveState/Pose", state.Pose);
-    DogLog.log("Drive/DriveState/Robot Relative Speeds", state.Speeds);
-    DogLog.log(
+    Logger.recordOutput("Drive/DriveState/Pose", state.Pose);
+    Logger.recordOutput("Drive/DriveState/Robot Relative Speeds", state.Speeds);
+    Logger.recordOutput(
         "Drive/DriveState/Field Relative Speeds",
         ChassisSpeeds.fromRobotRelativeSpeeds(state.Speeds, state.Pose.getRotation()));
-    DogLog.log("Drive/DriveState/ModuleStates", state.ModuleStates);
-    DogLog.log("Drive/DriveState/ModuleTargets", state.ModuleTargets);
-    DogLog.log("Drive/DriveState/ModulePositions", state.ModulePositions);
-    DogLog.log("Drive/DriveState/OdometryPeriod", state.OdometryPeriod, Seconds);
+    Logger.recordOutput("Drive/DriveState/ModuleStates", state.ModuleStates);
+    Logger.recordOutput("Drive/DriveState/ModuleTargets", state.ModuleTargets);
+    Logger.recordOutput("Drive/DriveState/ModulePositions", state.ModulePositions);
+    Logger.recordOutput("Drive/DriveState/OdometryPeriod", state.OdometryPeriod, Seconds);
 
-    DogLog.log("Drive/AngleToHub/Angle", getAngleToHub().getDegrees(), Degrees);
-    DogLog.log("Drive/DistanceToHub/Distance", getDistanceToHub().in(Meters), Meters);
+    Logger.recordOutput("Drive/AngleToHub/Angle", getAngleToHub().getDegrees(), Degrees);
+    Logger.recordOutput("Drive/DistanceToHub/Distance", getDistanceToHub().in(Meters), Meters);
 
-    DogLog.log("Drive/Pigeon/Yaw", getPigeon2().getYaw().getValueAsDouble());
-    DogLog.log("Drive/Pigeon/Pitch", getPigeon2().getPitch().getValueAsDouble());
-    DogLog.log("Drive/Pigeon/Roll", getPigeon2().getRoll().getValueAsDouble());
+    Logger.recordOutput("Drive/Pigeon/Yaw", getPigeon2().getYaw().getValueAsDouble());
+    Logger.recordOutput("Drive/Pigeon/Pitch", getPigeon2().getPitch().getValueAsDouble());
+    Logger.recordOutput("Drive/Pigeon/Roll", getPigeon2().getRoll().getValueAsDouble());
 
-    DogLog.log("Drive/Region", Region.getRegion(getPose()).orElse(Region.BLUE_ALLIANCE_ZONE));
+    Logger.recordOutput(
+        "Drive/Region", Region.getRegion(getPose()).orElse(Region.BLUE_ALLIANCE_ZONE));
 
     field2d.setRobotPose(state.Pose);
 

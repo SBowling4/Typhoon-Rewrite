@@ -1,47 +1,27 @@
 package frc.robot.subsystems.intake.roller;
 
-import com.revrobotics.PersistMode;
-import com.revrobotics.ResetMode;
-import com.revrobotics.spark.SparkBase.ControlType;
-import com.revrobotics.spark.SparkClosedLoopController;
-import com.revrobotics.spark.SparkLowLevel.MotorType;
-import com.revrobotics.spark.SparkMax;
-import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
-import com.revrobotics.spark.config.SparkMaxConfig;
-import dev.doglog.DogLog;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.state.StateMachine;
 import frc.robot.subsystems.intake.roller.RollerConstants.RollerGoal;
+import org.littletonrobotics.junction.Logger;
 
 public class RollerSubsystem extends SubsystemBase {
-  private final SparkMax rollerMotor;
-  private SparkClosedLoopController rollerController;
+  private final RollerIO io;
+  private final RollerIOInputsAutoLogged inputs = new RollerIOInputsAutoLogged();
+
+  private final Alert disconnectedAlert =
+      new Alert("Intake roller motor disconnected!", AlertType.kError);
 
   private RollerGoal goal = RollerGoal.STOP;
 
-  public RollerSubsystem() {
-    rollerMotor = new SparkMax(RollerConstants.ROLLER_MOTOR_ID, MotorType.kBrushless);
-
-    SparkMaxConfig rollerMotorConfig = new SparkMaxConfig();
-    rollerMotorConfig.idleMode(IdleMode.kCoast);
-    rollerMotorConfig.smartCurrentLimit(40);
-    rollerMotorConfig.inverted(false);
-
-    rollerMotorConfig
-        .closedLoop
-        .p(RollerConstants.kP)
-        .feedForward
-        .kV(RollerConstants.kV)
-        .kS(RollerConstants.kS);
-
-    rollerMotor.configure(
-        rollerMotorConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-
-    rollerController = rollerMotor.getClosedLoopController();
-
-    goal = RollerConstants.RollerGoal.STOP;
+  public RollerSubsystem(RollerIO io) {
+    this.io = io;
   }
 
   public void setGoal(RollerGoal goal) {
@@ -53,34 +33,31 @@ public class RollerSubsystem extends SubsystemBase {
   }
 
   public void stop() {
-    rollerMotor.stopMotor();
-  }
-
-  public void log() {
-    DogLog.log("Intake/Roller/Goal", goal.name());
-    DogLog.log("Intake/Roller/Target Velocity", goal.getVelocity());
-
-    DogLog.log("Intake/Roller/Velocity", rollerMotor.getEncoder().getVelocity());
-    DogLog.log("Intake/Roller/Voltage", rollerMotor.getBusVoltage());
+    io.stop();
   }
 
   @Override
   public void periodic() {
-    log();
+    io.updateInputs(inputs);
+    Logger.processInputs("Intake/Roller", inputs);
+    disconnectedAlert.set(Constants.currentMode == Mode.REAL && !inputs.connected);
+
+    Logger.recordOutput("Intake/Roller/Goal", goal);
+    Logger.recordOutput("Intake/Roller/Target Velocity", goal.getVelocity());
 
     switch (goal) {
       case STOP:
-        rollerMotor.stopMotor();
+        io.stop();
         break;
       case SHOOTING:
         if (StateMachine.getInstance().shooterReady()) {
-          rollerController.setSetpoint(RollerGoal.INTAKE.getVelocity(), ControlType.kVelocity);
+          io.setVelocity(RollerGoal.INTAKE.getVelocity());
         } else {
-          rollerMotor.stopMotor();
+          io.stop();
         }
         break;
       default:
-        rollerController.setSetpoint(goal.getVelocity(), ControlType.kVelocity);
+        io.setVelocity(goal.getVelocity());
         break;
     }
   }

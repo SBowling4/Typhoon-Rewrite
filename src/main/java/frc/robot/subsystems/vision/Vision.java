@@ -1,7 +1,5 @@
 package frc.robot.subsystems.vision;
 
-// DriverStation not used in this subsystem
-import dev.doglog.DogLog;
 import edu.wpi.first.apriltag.AprilTagFieldLayout;
 import edu.wpi.first.apriltag.AprilTagFields;
 import edu.wpi.first.math.geometry.Pose2d;
@@ -9,13 +7,12 @@ import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.RobotContainer;
 import frc.robot.subsystems.drive.CommandSwerveDrivetrain;
-import frc.robot.util.LimelightHelpers;
-import frc.robot.util.LimelightHelpers.PoseEstimate;
-import frc.robot.util.LimelightHelpers.RawFiducial;
+import org.littletonrobotics.junction.Logger;
 
-/** Subsystem for handling vision processing with Limelight cameras. */
+/** Subsystem for handling vision processing for one camera. */
 public class Vision extends SubsystemBase {
-  private final String limelightName;
+  private final VisionIO io;
+  private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
 
   private final CommandSwerveDrivetrain drivetrain;
 
@@ -23,56 +20,31 @@ public class Vision extends SubsystemBase {
 
   private final AprilTagFieldLayout layout;
 
-  private int[] ids;
-
   /**
-   * Constructor for VisionSubsystem.
+   * Constructor for the vision subsystem.
    *
-   * @param name The name of the Limelight camera to use (e.g., "front_ll" or "rear_ll").
+   * @param name The name of the camera (used for log keys), e.g. "limelight-left".
+   * @param io The camera IO.
    */
-  public Vision(String name) {
-    this.limelightName = name;
+  public Vision(String name, VisionIO io) {
+    this.io = io;
     this.drivetrain = RobotContainer.getDrivetrain();
-    this.logPrefix = "Vision/" + this.limelightName;
+    this.logPrefix = "Vision/" + name;
     this.layout = AprilTagFieldLayout.loadField(AprilTagFields.k2026RebuiltWelded);
-
-    LimelightHelpers.setPipelineIndex(limelightName, 0);
-    LimelightHelpers.SetIMUAssistAlpha(limelightName, .01);
-    LimelightHelpers.SetIMUMode(limelightName, 1);
   }
 
-  /* Checks if the Limelight has a valid target. */
+  /* Checks if the camera has a valid target. */
   public boolean targetValid() {
-    return LimelightHelpers.getTV(limelightName);
+    return inputs.targetValid;
   }
 
   /**
-   * Gets the robot's pose estimate from the Limelight using the MegaTag2 pipeline.
-   *
-   * @return A PoseEstimate object containing the robot's estimated pose and the timestamp of the
-   *     measurement.
-   */
-  public PoseEstimate getBotpose() {
-    return LimelightHelpers.getBotPoseEstimate_wpiBlue_MegaTag2(limelightName);
-  }
-
-  /**
-   * Gets the IDs of all AprilTags currently detected by the Limelight.
+   * Gets the IDs of all AprilTags currently detected by the camera.
    *
    * @return An int array of detected AprilTag IDs, empty if none detected.
    */
   public int[] getTargetIDs() {
-    if (this.ids != null) {
-      return this.ids;
-    }
-
-    RawFiducial[] fiducials = LimelightHelpers.getRawFiducials(limelightName);
-    int[] ids = new int[fiducials.length];
-    for (int i = 0; i < fiducials.length; i++) {
-      ids[i] = fiducials[i].id;
-    }
-    this.ids = ids;
-    return ids;
+    return inputs.tagIds;
   }
 
   public Pose3d[] getTargetPoses() {
@@ -102,57 +74,32 @@ public class Vision extends SubsystemBase {
   @Override
   public void periodic() {
     // Update bot orientation for MT2 pose estimation + LL imu fusing
-    LimelightHelpers.SetRobotOrientation(
-        limelightName,
+    io.setRobotOrientation(
         drivetrain.getState().Pose.getRotation().getDegrees(),
         drivetrain.getState().Speeds.omegaRadiansPerSecond,
         drivetrain.getPigeon2().getPitch().getValueAsDouble(),
-        0,
-        drivetrain.getPigeon2().getRoll().getValueAsDouble(),
-        0);
+        drivetrain.getPigeon2().getRoll().getValueAsDouble());
 
-    if (!targetValid()) {
-      log();
-      return;
+    io.updateInputs(inputs);
+    Logger.processInputs(logPrefix, inputs);
+
+    boolean accepted = targetValid() && inputs.hasPoseEstimate;
+
+    // if (inputs.poseTagCount == 1) { ... reject ambiguous single-tag estimates ... }
+
+    if (accepted) {
+      drivetrain.addVisionMeasurement(inputs.poseEstimate, inputs.poseTimestampSeconds);
     }
 
-    PoseEstimate botPose = getBotpose();
-
-    boolean fail = false;
-
-    if (botPose == null) {
-      log();
-      return;
-    }
-
-    // if (botPose.rawFiducials.length == 1) {
-    //   LimelightHelpers.RawFiducial fid = botPose.rawFiducials[0];
-
-    //   if (fid.ambiguity > .5 || fid.distToCamera > 3) {
-    //     fail = true;
-    //   }
-    // }
-
-    if (!fail) {
-      drivetrain.addVisionMeasurement(botPose.pose, botPose.timestampSeconds);
-    }
-
-    log();
+    log(accepted);
   }
 
-  public void log() {
-    DogLog.log(logPrefix + "/Target Valid", targetValid());
-    DogLog.log(logPrefix + "/Targets", getTargetPoses());
-
-    if (!targetValid() || getBotpose() == null) {
-      DogLog.log(logPrefix + "/BotPose", new Pose2d());
-      return;
-    }
-
-    DogLog.log(logPrefix + "/BotPose", getBotpose().pose);
-  }
-
-  public void clearCache() {
-    ids = null;
+  private void log(boolean accepted) {
+    Logger.recordOutput(logPrefix + "/Target Valid", targetValid());
+    Logger.recordOutput(logPrefix + "/Targets", getTargetPoses());
+    Logger.recordOutput(logPrefix + "/Accepted", accepted);
+    Logger.recordOutput(
+        logPrefix + "/BotPose",
+        targetValid() && inputs.hasPoseEstimate ? inputs.poseEstimate : new Pose2d());
   }
 }

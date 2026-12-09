@@ -1,25 +1,27 @@
 package frc.robot.subsystems.indexer.kicker;
 
 import static edu.wpi.first.units.Units.Amps;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
 
-import com.ctre.phoenix6.configs.TalonFXConfiguration;
-import com.ctre.phoenix6.hardware.TalonFX;
-import com.ctre.phoenix6.signals.InvertedValue;
-import com.ctre.phoenix6.signals.NeutralModeValue;
-import dev.doglog.DogLog;
 import edu.wpi.first.math.filter.Debouncer;
 import edu.wpi.first.math.filter.Debouncer.DebounceType;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.state.InputEvent;
 import frc.robot.state.StateMachine;
 import frc.robot.subsystems.indexer.kicker.KickerConstants.KickerGoal;
+import org.littletonrobotics.junction.Logger;
 
 public class KickerSubsystem extends SubsystemBase {
-  private final TalonFX kickerMotor;
+  private final KickerIO io;
+  private final KickerIOInputsAutoLogged inputs = new KickerIOInputsAutoLogged();
+
+  private final Alert disconnectedAlert = new Alert("Kicker motor disconnected!", AlertType.kError);
 
   private static final double JAM_DEBOUNCE_SECONDS = 0.1;
   private static final double UNJAM_SECONDS = 0.15;
@@ -35,21 +37,8 @@ public class KickerSubsystem extends SubsystemBase {
   private double startSpinUpTime = 0;
   private boolean wasShooting = false;
 
-  public KickerSubsystem() {
-    this.kickerMotor = new TalonFX(KickerConstants.KICKER_MOTOR);
-
-    TalonFXConfiguration cfg = new TalonFXConfiguration();
-    cfg.MotorOutput.NeutralMode = NeutralModeValue.Coast;
-    cfg.MotorOutput.Inverted = InvertedValue.Clockwise_Positive;
-    cfg.CurrentLimits.StatorCurrentLimitEnable = true;
-    cfg.CurrentLimits.StatorCurrentLimit = 120;
-
-    cfg.CurrentLimits.SupplyCurrentLimitEnable = true;
-    cfg.CurrentLimits.SupplyCurrentLimit = 40;
-
-    cfg.Feedback.SensorToMechanismRatio = 3;
-
-    kickerMotor.getConfigurator().apply(cfg);
+  public KickerSubsystem(KickerIO io) {
+    this.io = io;
   }
 
   public void setGoal(KickerGoal goal) {
@@ -72,7 +61,7 @@ public class KickerSubsystem extends SubsystemBase {
     // Only care when shooter is ready (same as spindexer)
     if (!StateMachine.getInstance().shooterReady()) return false;
 
-    return kickerMotor.getStatorCurrent().getValueAsDouble() > KickerConstants.JAM_CURRENT.in(Amps);
+    return inputs.statorCurrentAmps > KickerConstants.JAM_CURRENT.in(Amps);
   }
 
   /** Fires JAM_DETECTED / UNJAM_FINISHED into the state machine. Call once per loop. */
@@ -94,22 +83,24 @@ public class KickerSubsystem extends SubsystemBase {
       StateMachine.getInstance().applyInput(InputEvent.JAM_DETECTED);
     }
 
-    DogLog.log("Kicker/Unjam Active", unjamming);
+    Logger.recordOutput("Kicker/Unjam Active", unjamming);
   }
 
   public void stop() {
-    kickerMotor.stopMotor();
+    io.stop();
   }
 
   public void log() {
-    DogLog.log("Kicker/Goal", goal);
-    DogLog.log("Kicker/Velocity", kickerMotor.getVelocity().getValueAsDouble(), RotationsPerSecond);
-    DogLog.log("Kicker/Is Jammed", isJammed());
-    DogLog.log("Kicker/Current", kickerMotor.getStatorCurrent().getValueAsDouble(), Amps);
+    Logger.recordOutput("Kicker/Goal", goal);
+    Logger.recordOutput("Kicker/Is Jammed", isJammed());
   }
 
   @Override
   public void periodic() {
+    io.updateInputs(inputs);
+    Logger.processInputs("Kicker", inputs);
+    disconnectedAlert.set(Constants.currentMode == Mode.REAL && !inputs.connected);
+
     log();
     updateUnjam();
 
@@ -126,17 +117,17 @@ public class KickerSubsystem extends SubsystemBase {
             startSpinUpTime = Timer.getFPGATimestamp();
             wasShooting = true;
           }
-          kickerMotor.set(KickerGoal.IN.getPower());
+          io.setDutyCycle(KickerGoal.IN.getPower());
         } else {
-          kickerMotor.stopMotor();
+          io.stop();
           wasShooting = false;
         }
         break;
       case STOP:
-        kickerMotor.stopMotor();
+        io.stop();
         break;
       default:
-        kickerMotor.set(goal.getPower());
+        io.setDutyCycle(goal.getPower());
         break;
     }
   }

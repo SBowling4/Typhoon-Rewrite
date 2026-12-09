@@ -1,9 +1,9 @@
 package frc.robot.util;
 
-import dev.doglog.DogLog;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import java.util.Map;
+import org.littletonrobotics.junction.Logger;
 
 /** Utility class to determine the current "hub state" based on match time and auto results. */
 public class HubStateUtil {
@@ -133,8 +133,8 @@ public class HubStateUtil {
       return;
     }
 
-    DogLog.log("Hub/Shift", state.shift.name());
-    DogLog.log("Hub/Shift Remaining Time", state.remainingTime);
-    DogLog.log("Hub/Hub Active", state.isActive());
+    Logger.recordOutput("Hub/Shift", state.shift.name());
+    Logger.recordOutput("Hub/Shift Remaining Time", state.remainingTime);
+    Logger.recordOutput("Hub/Hub Active", state.isActive());
   }
 }

@@ -2,84 +2,54 @@ package frc.robot.subsystems.intake.deploy;
 
 import static edu.wpi.first.units.Units.*;
 
-import com.revrobotics.PersistMode;
-import com.revrobotics.ResetMode;
-import com.revrobotics.spark.SparkLowLevel.MotorType;
-import com.revrobotics.spark.SparkMax;
-import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
-import com.revrobotics.spark.config.SparkMaxConfig;
-import dev.doglog.DogLog;
 import edu.wpi.first.math.controller.ArmFeedforward;
 import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.networktables.DoubleSubscriber;
-import edu.wpi.first.wpilibj.DutyCycleEncoder;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.subsystems.intake.deploy.DeployConstants.DeployGoal;
+import org.littletonrobotics.junction.Logger;
 
 public class DeploySubsystem extends SubsystemBase {
-  private final SparkMax leftMotor;
-  private final SparkMax rightMotor;
-  private final DutyCycleEncoder encoder;
+  private final DeployIO io;
+  private final DeployIOInputsAutoLogged inputs = new DeployIOInputsAutoLogged();
+
+  private final Alert leaderDisconnectedAlert =
+      new Alert("Intake deploy left motor disconnected!", AlertType.kError);
+  private final Alert followerDisconnectedAlert =
+      new Alert("Intake deploy right motor disconnected!", AlertType.kError);
+  private final Alert encoderDisconnectedAlert =
+      new Alert("Intake deploy encoder disconnected!", AlertType.kError);
 
   private final PIDController intakePIDController;
   private final ArmFeedforward feedforward;
 
   private DeployGoal goal = DeployGoal.RETRACT;
 
-  private Rotation2d deployTarget;
-  private Rotation2d position;
+  private Rotation2d deployTarget = goal.getPosition();
 
+  // Encoder unwrapping state. Computed from the logged raw encoder reading, so it replays.
+  private boolean encoderInitialized = false;
   private double lastEncoderRaw = 0.0;
   private double unwrappedEncoder = 0.0;
 
   private AgitationState agitationState = AgitationState.DOWN;
 
-  // public final DoubleSubscriber kP = DogLog.tunable("Intake/kP", 4.0);
-  // public final DoubleSubscriber kD = DogLog.tunable("Intake/kD", 0.25);
-  // public final DoubleSubscriber kS = DogLog.tunable("Intake/kS", 0.75);
-  // public final DoubleSubscriber kG = DogLog.tunable("Intake/kG", 0.461);
+  // To tune these, swap the constants for LoggedNetworkNumbers, e.g.
+  // new LoggedNetworkNumber("/Tuning/Intake/kP", DeployConstants.kP)
 
-  // public double lastkP, lastkD, lastkS, lastkG;
-
-  public final DoubleSubscriber targetSubscriber = DogLog.tunable("Intake/DeployTarget", 0.0);
-
-  public DeploySubsystem() {
-    leftMotor = new SparkMax(DeployConstants.LEFT_DELPOY_MOTOR_ID, MotorType.kBrushless);
-    rightMotor = new SparkMax(DeployConstants.RIGHT_DEPLOY_MOTOR_ID, MotorType.kBrushless);
-
-    encoder = new DutyCycleEncoder(DeployConstants.LEFT_ENCODER_ID);
-
-    SparkMaxConfig rightMotorconfig = new SparkMaxConfig();
-    rightMotorconfig.follow(DeployConstants.LEFT_DELPOY_MOTOR_ID, true);
-    rightMotorconfig.idleMode(IdleMode.kCoast);
-    rightMotorconfig.smartCurrentLimit(40);
-    rightMotor.configure(
-        rightMotorconfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-
-    SparkMaxConfig leftMotorConfig = new SparkMaxConfig();
-    leftMotorConfig.idleMode(IdleMode.kCoast);
-    leftMotorConfig.smartCurrentLimit(40);
-    leftMotorConfig.inverted(true);
-    leftMotor.configure(
-        leftMotorConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+  public DeploySubsystem(DeployIO io) {
+    this.io = io;
 
     intakePIDController = new PIDController(DeployConstants.kP, 0, DeployConstants.kD);
     intakePIDController.setTolerance(Degrees.of(10).in(Radians));
 
     feedforward = new ArmFeedforward(DeployConstants.kS, DeployConstants.kG, 0);
-
-    if (encoder.get() < .2) {
-      goal = DeployConstants.DeployGoal.RETRACT;
-      deployTarget = goal.getPosition();
-
-      unwrappedEncoder = 1;
-    } else {
-      goal = DeployConstants.DeployGoal.DEPLOY;
-      deployTarget = goal.getPosition();
-    }
   }
 
   public void setGoal(DeployGoal goal) {
@@ -141,12 +111,20 @@ public class DeploySubsystem extends SubsystemBase {
   }
 
   public void stopDeploy() {
-    leftMotor.stopMotor();
-    rightMotor.stopMotor();
+    io.stop();
   }
 
   private void updateEncoderUnwrap() {
-    double raw = encoder.get();
+    double raw = inputs.encoderRawRot;
+
+    // First reading: pick the starting wrap. Near zero means the arm is retracted past the
+    // encoder's wrap point, so start one full encoder rotation up.
+    if (!encoderInitialized) {
+      unwrappedEncoder = raw < .2 ? 1.0 : 0.0;
+      lastEncoderRaw = 0.0;
+      encoderInitialized = true;
+    }
+
     double delta = raw - lastEncoderRaw;
 
     if (delta > 0.5) {
@@ -160,10 +138,6 @@ public class DeploySubsystem extends SubsystemBase {
   }
 
   public Rotation2d getPosition() {
-    if (position != null) {
-      return position;
-    }
-
     double armRotations =
         (unwrappedEncoder / DeployConstants.GEAR_RATIO) - DeployConstants.ENCODER_OFFSET;
 
@@ -171,8 +145,7 @@ public class DeploySubsystem extends SubsystemBase {
       armRotations += 1.0;
     }
 
-    position = Rotation2d.fromRotations(armRotations);
-    return position;
+    return Rotation2d.fromRotations(armRotations);
   }
 
   public boolean atSetpoint() {
@@ -187,40 +160,35 @@ public class DeploySubsystem extends SubsystemBase {
   public void setPosition(Rotation2d deployTarget) {
     this.deployTarget = deployTarget;
 
-    if (encoder.isConnected()) {
+    if (inputs.encoderConnected) {
       double pidOut =
           intakePIDController.calculate(getPosition().getRadians(), deployTarget.getRadians());
       double feedforwardOut = feedforward.calculateWithVelocities(getPosition().getRadians(), 0, 0);
       double totalOutput = pidOut + feedforwardOut;
 
-      DogLog.log("Intake/Deploy/Output Voltage", totalOutput);
+      Logger.recordOutput("Intake/Deploy/Output Voltage", totalOutput);
 
-      leftMotor.setVoltage(totalOutput);
+      io.setVoltage(totalOutput);
     }
   }
 
   public void log() {
-    DogLog.log("Intake/Deploy/Position", getPosition().getDegrees(), Degrees);
-    DogLog.log("Intake/Deploy/Deploy Goal", goal.name());
-    DogLog.log("Intake/Deploy/Target", deployTarget.getDegrees(), Degrees);
-    DogLog.log("Intake/Deploy/Raw Encoder", encoder.get());
+    Logger.recordOutput("Intake/Deploy/Position", getPosition().getDegrees(), Degrees);
+    Logger.recordOutput("Intake/Deploy/Deploy Goal", goal);
+    Logger.recordOutput("Intake/Deploy/Target", deployTarget.getDegrees(), Degrees);
+    Logger.recordOutput("Intake/Deploy/At Setpoint", atSetpoint());
   }
-
-  // public void updateGains() {
-  //   if (lastkP != kP.get() || lastkD != kD.get() || lastkS != kS.get() || lastkG != kG.get()) {
-  //     intakePIDController.setPID(kP.get(), 0, kD.get());
-  //     feedforward.setKg(kG.get());
-  //     feedforward.setKs(kS.get());
-
-  //     lastkP = kP.get();
-  //     lastkD = kD.get();
-  //     lastkS = kS.get();
-  //     lastkG = kG.get();
-  //   }
-  // }
 
   @Override
   public void periodic() {
+    io.updateInputs(inputs);
+    Logger.processInputs("Intake/Deploy", inputs);
+
+    boolean real = Constants.currentMode == Mode.REAL;
+    leaderDisconnectedAlert.set(real && !inputs.leaderConnected);
+    followerDisconnectedAlert.set(real && !inputs.followerConnected);
+    encoderDisconnectedAlert.set(real && !inputs.encoderConnected);
+
     updateEncoderUnwrap();
 
     log();
@@ -233,11 +201,5 @@ public class DeploySubsystem extends SubsystemBase {
         setPosition(goal.getPosition());
         break;
     }
-
-    // updateGains();
-  }
-
-  public void clearCache() {
-    position = null;
   }
 }

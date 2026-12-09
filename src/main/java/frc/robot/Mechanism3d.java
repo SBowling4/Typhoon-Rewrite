@@ -1,6 +1,5 @@
 package frc.robot;
 
-import dev.doglog.DogLog;
 import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Rotation3d;
@@ -11,6 +10,7 @@ import frc.robot.subsystems.shooter.hood.HoodConstants;
 import frc.robot.subsystems.shooter.hood.HoodSubsystem;
 import frc.robot.subsystems.shooter.turret.TurretConstants;
 import frc.robot.subsystems.shooter.turret.TurretSubsystem;
+import org.littletonrobotics.junction.Logger;
 
 public class Mechanism3d {
   private Mechanism3d() {}
@@ -47,8 +47,8 @@ public class Mechanism3d {
             new Transform3d(
                 HoodConstants.turretToHood, new Rotation3d(0, hoodAngle.getRadians(), 0)));
 
-    DogLog.log("Mechanisms/Turret", turretPose);
-    DogLog.log("Mechanisms/Intake", intakePose);
-    DogLog.log("Mechanisms/Hood", hoodPose);
+    Logger.recordOutput("Mechanisms/Turret", turretPose);
+    Logger.recordOutput("Mechanisms/Intake", intakePose);
+    Logger.recordOutput("Mechanisms/Hood", hoodPose);
   }
 }

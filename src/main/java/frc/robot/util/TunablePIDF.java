@@ -1,16 +1,15 @@
 package frc.robot.util;
 
-import dev.doglog.DogLog;
-import edu.wpi.first.networktables.DoubleSubscriber;
+import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
 
 public class TunablePIDF {
-  private final DoubleSubscriber kPSubscriber;
-  private final DoubleSubscriber kISubscriber;
-  private final DoubleSubscriber kDSubscriber;
-  private final DoubleSubscriber kSSubscriber;
-  private final DoubleSubscriber kGSubscriber;
-  private final DoubleSubscriber kVSubscriber;
-  private final DoubleSubscriber kASubscriber;
+  private final LoggedNetworkNumber kPSubscriber;
+  private final LoggedNetworkNumber kISubscriber;
+  private final LoggedNetworkNumber kDSubscriber;
+  private final LoggedNetworkNumber kSSubscriber;
+  private final LoggedNetworkNumber kGSubscriber;
+  private final LoggedNetworkNumber kVSubscriber;
+  private final LoggedNetworkNumber kASubscriber;
 
   private static final double EPSILON = 1e-6;
 
@@ -28,19 +27,20 @@ public class TunablePIDF {
   private TunablePIDFGains lastGains = new TunablePIDFGains(false, 0, 0, 0, 0, 0, 0, 0);
 
   /**
-   * Constructs a set of DoubleSubscribers for all PID and Feedforward gains
+   * Constructs a set of tunable NetworkTables numbers for all PID and Feedforward gains. Values are
+   * published under /Tuning/{prefix}/Gains and are recorded by AdvantageKit, so they replay.
    *
    * @param prefix the prefix to be used for gains storing in NT
    */
   public TunablePIDF(String prefix) {
     prefix += "/Gains";
-    kPSubscriber = DogLog.tunable(prefix + "/kP", 0.0);
-    kISubscriber = DogLog.tunable(prefix + "/kI", 0.0);
-    kDSubscriber = DogLog.tunable(prefix + "/kD", 0.0);
-    kSSubscriber = DogLog.tunable(prefix + "/kS", 0.0);
-    kGSubscriber = DogLog.tunable(prefix + "/kG", 0.0);
-    kVSubscriber = DogLog.tunable(prefix + "/kV", 0.0);
-    kASubscriber = DogLog.tunable(prefix + "/kA", 0.0);
+    kPSubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kP", 0.0);
+    kISubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kI", 0.0);
+    kDSubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kD", 0.0);
+    kSSubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kS", 0.0);
+    kGSubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kG", 0.0);
+    kVSubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kV", 0.0);
+    kASubscriber = new LoggedNetworkNumber("/Tuning/" + prefix + "/kA", 0.0);
   }
 
   /**
