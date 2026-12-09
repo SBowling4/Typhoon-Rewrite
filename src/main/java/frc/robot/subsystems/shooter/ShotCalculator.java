@@ -2,7 +2,6 @@ package frc.robot.subsystems.shooter;
 
 import static edu.wpi.first.units.Units.*;
 
-import dev.doglog.DogLog;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Transform2d;
@@ -22,6 +21,7 @@ import frc.robot.util.field.FieldConstants;
 import frc.robot.util.field.Region;
 import frc.robot.util.geometry.AllianceFlipUtil;
 import java.util.Optional;
+import org.littletonrobotics.junction.Logger;
 
 @SuppressWarnings("unused")
 public class ShotCalculator {
@@ -233,16 +233,18 @@ public class ShotCalculator {
       flywheelVelocity = RotationsPerSecond.of(scoringFlywheelMap.get(distanceToVirtualTarget));
     }
 
-    DogLog.log("ShotCalculator/Distance To Target", distanceToRealTarget, Meters);
-    DogLog.log("ShotCalculator/Real Target", new Pose2d(realTarget, Rotation2d.kZero));
-    DogLog.log("ShotCalculator/Virtual Target", new Pose2d(virtualTarget, Rotation2d.kZero));
+    Logger.recordOutput("ShotCalculator/Distance To Target", distanceToRealTarget, Meters);
+    Logger.recordOutput("ShotCalculator/Real Target", new Pose2d(realTarget, Rotation2d.kZero));
+    Logger.recordOutput(
+        "ShotCalculator/Virtual Target", new Pose2d(virtualTarget, Rotation2d.kZero));
 
-    DogLog.log("ShotCalculator/Parameters/Is Valid", isValid);
-    DogLog.log("ShotCalculator/Parameters/Turret Angle", turretAngle.getDegrees(), Degrees);
-    DogLog.log("ShotCalculator/Parameters/Hood Angle", hoodAngle.getDegrees(), Degrees);
-    DogLog.log(
+    Logger.recordOutput("ShotCalculator/Parameters/Is Valid", isValid);
+    Logger.recordOutput(
+        "ShotCalculator/Parameters/Turret Angle", turretAngle.getDegrees(), Degrees);
+    Logger.recordOutput("ShotCalculator/Parameters/Hood Angle", hoodAngle.getDegrees(), Degrees);
+    Logger.recordOutput(
         "ShotCalculator/Parameters/Flywheel Velocity", flywheelVelocity.in(RotationsPerSecond));
-    DogLog.log("ShotCalculator/Mode", mode.toString());
+    Logger.recordOutput("ShotCalculator/Mode", mode.toString());
 
     latestParams = new ShotParameters(isValid, turretAngle, hoodAngle, flywheelVelocity);
 

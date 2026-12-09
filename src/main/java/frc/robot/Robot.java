@@ -8,10 +8,9 @@ import static edu.wpi.first.units.Units.Hertz;
 import static edu.wpi.first.units.Units.Milliseconds;
 import static edu.wpi.first.units.Units.Seconds;
 
-import dev.doglog.DogLog;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.IterativeRobotBase;
-import edu.wpi.first.wpilibj.TimedRobot;
+import edu.wpi.first.wpilibj.PowerDistribution.ModuleType;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.Watchdog;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
@@ -22,8 +21,15 @@ import frc.robot.state.standard.Neutral;
 import frc.robot.subsystems.shooter.ShotCalculator;
 import frc.robot.util.HubStateUtil;
 import java.lang.reflect.Field;
+import org.littletonrobotics.junction.LogFileUtil;
+import org.littletonrobotics.junction.LoggedPowerDistribution;
+import org.littletonrobotics.junction.LoggedRobot;
+import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.networktables.NT4Publisher;
+import org.littletonrobotics.junction.wpilog.WPILOGReader;
+import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 
-public class Robot extends TimedRobot {
+public class Robot extends LoggedRobot {
   private Command m_autonomousCommand;
 
   private final RobotContainer m_robotContainer;
@@ -33,6 +39,31 @@ public class Robot extends TimedRobot {
   private double loops = 0.0;
 
   public Robot() {
+    // Set up AdvantageKit logging. This must happen before any subsystems are created.
+    Logger.recordMetadata("ProjectName", "2026-1810-Robot-Code");
+    Logger.recordMetadata("RobotMode", Constants.currentMode.toString());
+
+    switch (Constants.currentMode) {
+      case REAL:
+        Logger.addDataReceiver(new WPILOGWriter()); // Log to a USB stick ("/U/logs")
+        Logger.addDataReceiver(new NT4Publisher()); // Publish data to NetworkTables
+        LoggedPowerDistribution.getInstance(63, ModuleType.kRev); // Log PDH currents
+        break;
+
+      case SIM:
+        Logger.addDataReceiver(new NT4Publisher());
+        break;
+
+      case REPLAY:
+        setUseTiming(false); // Run as fast as possible
+        String logPath = LogFileUtil.findReplayLog();
+        Logger.setReplaySource(new WPILOGReader(logPath));
+        Logger.addDataReceiver(new WPILOGWriter(LogFileUtil.addPathSuffix(logPath, "_sim")));
+        break;
+    }
+
+    Logger.start(); // No more data receivers, replay sources, or metadata after this
+
     // Adjust loop overrun warning timeout
     // Prevents the robot from spamming the console with warnings if the loop takes longer than 20ms
     // Taken from 6328
@@ -56,12 +87,6 @@ public class Robot extends TimedRobot {
     loops++;
 
     ShotCalculator.getInstance().clearParams();
-    RobotContainer.getDeploySubsystem().clearCache();
-    RobotContainer.getTurretSubsystem().clearCache();
-    RobotContainer.getHoodSubsystem().clearCache();
-
-    RobotContainer.getLeftVision().clearCache();
-    RobotContainer.getRightVision().clearCache();
 
     CommandScheduler.getInstance().run();
 
@@ -72,12 +97,12 @@ public class Robot extends TimedRobot {
     SmartDashboard.putBoolean("Auto Selected", autoSelected);
     SmartDashboard.putData(CommandScheduler.getInstance());
 
-    DogLog.log(
+    Logger.recordOutput(
         "Loop/Avg Loop Time",
         Seconds.of(Timer.getFPGATimestamp() / loops).in(Milliseconds),
         Milliseconds);
-    DogLog.log("Loop/Frequency", loops / Timer.getFPGATimestamp(), Hertz);
-    DogLog.log("Loop/Total Loops", loops);
+    Logger.recordOutput("Loop/Frequency", loops / Timer.getFPGATimestamp(), Hertz);
+    Logger.recordOutput("Loop/Total Loops", loops);
   }
 
   @Override
