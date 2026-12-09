@@ -10,28 +10,22 @@ import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 import dev.doglog.DogLog;
-import edu.wpi.first.networktables.DoubleSubscriber;
 import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.subsystems.shooter.ShotCalculator;
 import frc.robot.subsystems.shooter.ShotCalculator.ShotParameters;
-import frc.robot.subsystems.shooter.flywheel.FlywheelConstants.FlywheelState;
+import frc.robot.subsystems.shooter.flywheel.FlywheelConstants.FlywheelGoal;
 
 public class FlywheelSubsystem extends SubsystemBase {
   private final TalonFX rightMotor;
   private final TalonFX leftMotor;
 
-  // private final TunablePIDF frontTunablePIDF;
-  // private final TunablePIDF backTunablePIDF;
-
-  private final DoubleSubscriber velocityTarget = DogLog.tunable("Flywheel/VelocityTarget", 0.0);
-
   private AngularVelocity frontTargetVelocity = RotationsPerSecond.of(0);
   private AngularVelocity backTargetVelocity = RotationsPerSecond.of(0);
 
-  private FlywheelState flywheelState = FlywheelState.IDLE;
+  private FlywheelGoal goal = FlywheelGoal.IDLE;
 
   public FlywheelSubsystem() {
     rightMotor = new TalonFX(FlywheelConstants.RIGHT_FLYWHEEL_ID);
@@ -93,13 +87,13 @@ public class FlywheelSubsystem extends SubsystemBase {
         this);
   }
 
-  public void setState(FlywheelState state) {
-    this.flywheelState = state;
+  public void setGoal(FlywheelGoal goal) {
+    this.goal = goal;
   }
 
   public void setVelocity(AngularVelocity velocity) {
     frontTargetVelocity = velocity;
-    backTargetVelocity = velocity.times(.95); // TODO: Add the times back
+    backTargetVelocity = velocity.times(.95);
 
     rightMotor.setControl(new VelocityVoltage(frontTargetVelocity));
     leftMotor.setControl(new VelocityVoltage(backTargetVelocity));
@@ -115,7 +109,7 @@ public class FlywheelSubsystem extends SubsystemBase {
     return Math.abs(
             rightMotor.getVelocity().getValueAsDouble()
                 - frontTargetVelocity.in(RotationsPerSecond))
-        < 2; // TODO: Tune this threshold
+        < 2;
   }
 
   public void stop() {
@@ -177,7 +171,7 @@ public class FlywheelSubsystem extends SubsystemBase {
     //   stop();
     // }
 
-    switch (flywheelState) {
+    switch (goal) {
       case PASSING:
         ShotParameters passingParams = ShotCalculator.getInstance().calculateParameters();
 
